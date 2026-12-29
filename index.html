@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>神经元牧场 · Neural Ranch</title>
+<meta name="description" content="一个只有 1 个隐藏层的迷你神经网络，约 60 行 JS 从零写成。点画布喂点、看它自己画分界线学着把红蓝两色分开。">
+<style>
+:root{
+  --paper:#f3ead2; --card:#fffaf0; --ink:#2a251f; --muted:#7a6f5e;
+  --red:#e9573f; --blue:#2f6fe0; --mustard:#f5b83d; --mint:#39b183;
+  --line:rgba(42,37,31,.14);
+  --font:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STZhongsong","SimSun",Georgia,serif;
+  --mono:ui-monospace,"Cascadia Mono","JetBrains Mono",Consolas,"Courier New",monospace;
+}
+*{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body{ margin:0; height:100%; overflow:hidden; }
+body{
+  background-color:#f3ead2;
+  background-image:radial-gradient(rgba(42,37,31,.10) 1.1px, transparent 1.4px);
+  background-size:22px 22px;
+  color:var(--ink);
+  font-family:var(--font);
+  user-select:none; -webkit-user-select:none;
+}
+button{ font-family:inherit; }
+#app{ position:fixed; inset:0; display:flex; flex-direction:column; }
+
+/* ---------- header ---------- */
+.top{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 16px 4px; }
+.brand{ display:flex; align-items:center; gap:11px; min-width:0; }
+.logo{ width:40px; height:40px; border-radius:12px; display:grid; place-items:center; font-size:20px; background:var(--mustard); border:2px solid var(--ink); box-shadow:3px 3px 0 var(--ink); flex:none; }
+h1{ margin:0; font-family:var(--serif); font-size:22px; font-weight:900; letter-spacing:2.5px; line-height:1.1; white-space:nowrap; }
+.brand p{ margin:2px 0 0; font-size:9.5px; letter-spacing:2.2px; color:var(--muted); font-weight:800; white-space:nowrap; }
+.top-right{ display:flex; align-items:center; gap:8px; }
+
+/* ---------- riso buttons ---------- */
+.btn{
+  appearance:none; border:1.5px solid var(--ink); background:var(--card); color:var(--ink);
+  border-radius:10px; padding:7px 12px; font-size:12.5px; font-weight:700; line-height:1;
+  cursor:pointer; box-shadow:2px 2px 0 var(--ink); white-space:nowrap;
+  transition: transform .08s, box-shadow .08s, background .12s;
+}
+.btn:hover{ transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink); }
+.btn:active{ transform:translate(1px,1px); box-shadow:1px 1px 0 var(--ink); }
+.btn.on{ background:var(--mustard); }
+.btn.pill{ border-radius:999px; padding:8px 14px; }
+.btn.round{ width:34px; height:34px; padding:0; border-radius:50%; display:grid; place-items:center; font-size:14px; }
+.btn.tool-red.on{ background:var(--red); color:#fff; }
+.btn.tool-blue.on{ background:var(--blue); color:#fff; }
+
+/* ---------- stage ---------- */
+.stage{ flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:4px 12px 6px; }
+.board{
+  position:relative; border:2px solid var(--ink); border-radius:16px; overflow:hidden;
+  background:#fbf6ea; box-shadow:7px 7px 0 rgba(42,37,31,.16);
+  touch-action:none; cursor:crosshair;
+}
+canvas#field{ display:block; width:100%; height:100%; }
+
+/* ---------- dock ---------- */
+.dock{
+  padding:8px 12px calc(10px + env(safe-area-inset-bottom));
+  background:#f8f1de; border-top:1.5px solid rgba(42,37,31,.16);
+  display:flex; flex-direction:column; gap:7px;
+}
+.row{ display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:7px; }
+.row-label{ font-size:11.5px; color:var(--muted); font-weight:800; letter-spacing:1px; margin-right:1px; }
+.sep{ width:1.5px; height:22px; background:var(--line); margin:0 3px; }
+.stats{ display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:7px; }
+.chip-stat{
+  font-family:var(--mono); font-size:11.5px; font-weight:700; color:#6b6050;
+  background:var(--card); border:1.5px solid var(--ink); border-radius:8px; padding:4px 9px;
+  box-shadow:2px 2px 0 rgba(42,37,31,.85); white-space:nowrap;
+}
+.chip-stat b{ color:var(--ink); font-weight:800; }
+canvas#spark{ width:132px; height:26px; border:1.5px solid var(--ink); border-radius:8px; background:#fffdf6; box-shadow:2px 2px 0 rgba(42,37,31,.85); display:block; }
+.knob{ display:inline-flex; align-items:center; gap:7px; font-size:12px; font-weight:700; white-space:nowrap; }
+.knob b{ font-family:var(--mono); min-width:40px; text-align:right; }
+.knob input[type=range]{ width:112px; accent-color:var(--ink); margin:0; }
+
+/* ---------- toasts ---------- */
+.toasts{ position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:70; display:flex; flex-direction:column; align-items:center; gap:8px; width:max-content; max-width:92vw; pointer-events:none; }
+.toast{ display:flex; align-items:center; gap:10px; padding:8px 16px 8px 10px; border-radius:12px; background:var(--card); border:2px solid var(--ink); box-shadow:4px 4px 0 var(--ink); animation: tin .4s cubic-bezier(.2,1.3,.4,1); max-width:92vw; }
+.toast.out{ animation: tout .35s ease forwards; }
+@keyframes tin{ from{ opacity:0; transform:translateY(-16px) rotate(-1.5deg);} to{ opacity:1; transform:none;} }
+@keyframes tout{ to{ opacity:0; transform:translateY(-10px) scale(.95);} }
+.t-ico{ font-size:22px; }
+.t-body b{ display:block; font-size:13.5px; letter-spacing:.2px; }
+.t-body small{ display:block; font-size:11.5px; color:var(--muted); margin-top:1px; }
+
+/* ---------- modal ---------- */
+.modal{ position:fixed; inset:0; z-index:90; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(42,37,31,.45); opacity:0; pointer-events:none; transition:opacity .18s ease; }
+.modal.show{ opacity:1; pointer-events:auto; }
+.card{ width:min(620px,100%); max-height:82vh; overflow:auto; background:var(--card); border:2px solid var(--ink); border-radius:18px; padding:18px 18px 20px; box-shadow:8px 8px 0 rgba(42,37,31,.9); }
+.card-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; gap:10px; }
+.card-head h2{ margin:0; font-family:var(--serif); font-size:19px; letter-spacing:1.5px; }
+.close{ width:30px; height:30px; border-radius:50%; border:1.5px solid var(--ink); background:var(--card); box-shadow:2px 2px 0 var(--ink); cursor:pointer; font-size:12px; font-weight:800; flex:none; padding:0; }
+.close:active{ transform:translate(1px,1px); box-shadow:1px 1px 0 var(--ink); }
+.help h3{ margin:16px 0 6px; font-size:14px; letter-spacing:.4px; }
+.help h3:first-of-type{ margin-top:2px; }
+.help p{ font-size:13px; line-height:1.8; color:#40382e; margin:0; }
+.help ul{ margin:0; padding-left:18px; }
+.help li{ font-size:13px; line-height:1.85; color:#40382e; }
+.help li b{ color:var(--ink); }
+.kbd{ display:inline-block; padding:0 6px; border-radius:5px; border:1.5px solid var(--ink); background:#fff; font-size:11px; line-height:1.55; font-family:var(--mono); box-shadow:1px 1px 0 var(--ink); }
+.help .tipbox{ margin-top:10px; padding:10px 12px; border:1.5px dashed var(--ink); border-radius:10px; background:#fff6dc; font-size:12.5px; line-height:1.75; }
+
+@media (max-width: 640px){
+  .top{ padding:8px 10px 2px; }
+  .logo{ width:34px; height:34px; font-size:17px; border-radius:10px; box-shadow:2px 2px 0 var(--ink); }
+  h1{ font-size:18px; letter-spacing:1.5px; }
+  .brand p{ display:none; }
+  .btn{ padding:6px 10px; font-size:12px; }
+  .btn.round{ width:30px; height:30px; }
+  .stage{ padding:2px 10px 4px; }
+  .board{ box-shadow:4px 4px 0 rgba(42,37,31,.16); border-radius:12px; }
+  .dock{ padding:6px 8px calc(8px + env(safe-area-inset-bottom)); gap:6px; }
+  .row{ gap:5px; }
+  .row-label{ display:none; }
+  .sep{ display:none; }
+  .knob input[type=range]{ width:86px; }
+  .toasts{ top:52px; }
+  .chip-stat{ font-size:11px; padding:3px 7px; }
+  canvas#spark{ width:104px; height:24px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">🧠</div>
+      <div><h1>神经元牧场</h1><p>NEURAL RANCH · TINY MLP PLAYGROUND</p></div>
+    </div>
+    <div class="top-right">
+      <button class="btn pill" id="btnHelp" type="button">❓ 玩法</button>
+      <button class="btn round" id="btnSound" type="button" title="音效开关" aria-label="音效开关">🔊</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="board" id="board">
+      <canvas id="field"></canvas>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <div class="stats">
+      <span class="chip-stat">EPOCH <b id="stEpoch">0</b></span>
+      <span class="chip-stat">LOSS <b id="stLoss">—</b></span>
+      <span class="chip-stat">准确率 <b id="stAcc">—</b></span>
+      <canvas id="spark" width="264" height="52"></canvas>
+    </div>
+    <div class="row">
+      <span class="row-label">数据集</span>
+      <button class="btn preset" data-set="moons" type="button">🌙 双月</button>
+      <button class="btn preset" data-set="circles" type="button">🎯 同心圆</button>
+      <button class="btn preset" data-set="xor" type="button">🔀 异或</button>
+      <button class="btn preset" data-set="spiral" type="button">🌀 螺旋</button>
+      <button class="btn preset" data-set="blobs" type="button">☁️ 双团</button>
+    </div>
+    <div class="row">
+      <span class="row-label">画笔</span>
+      <button class="btn tool tool-red" data-tool="red" type="button">🔴 红点</button>
+      <button class="btn tool tool-blue" data-tool="blue" type="button">🔵 蓝点</button>
+      <button class="btn tool" data-tool="erase" type="button">🧽 橡皮</button>
+      <span class="sep"></span>
+      <button class="btn" id="btnTrain" type="button">⏸ 暂停训练</button>
+      <button class="btn" id="btnReset" type="button" title="重置网络权重 (R)">🔁 重置网络</button>
+      <button class="btn" id="btnSample" type="button">🎲 重新采样</button>
+      <button class="btn" id="btnClear" type="button">🧹 清空</button>
+    </div>
+    <div class="row">
+      <label class="knob">隐藏层神经元 <b id="vH">8</b><input type="range" id="rH" min="1" max="16" step="1" value="8"></label>
+      <label class="knob">学习率 <b id="vLr">0.80</b><input type="range" id="rLr" min="0" max="100" step="1" value="66"></label>
+    </div>
+  </footer>
+</div>
+<div class="toasts" id="toasts"></div>
+
+<div class="modal" id="helpModal" aria-hidden="true">
+  <div class="card help">
+    <div class="card-head"><h2>玩法说明</h2><button class="close" data-close="helpModal" type="button">✕</button></div>
+    <h3>这是在玩什么</h3>
+    <p>画布里住着一只只有 <b>1 个隐藏层</b>的迷你神经网络（约 60 行 JS 从零写成，没用任何机器学习库）。画布上每一颗小点是一只「小家伙」——红色或蓝色。网络要做的，就是画出一条分界线，把两种颜色分开。背景的蓝/红晕染，就是它此刻对每个位置的「判断」。</p>
+    <h3>操作</h3>
+    <ul>
+      <li>选「红点 / 蓝点」后在画布上<b>点击或拖动</b>可以添点；「橡皮」或<b>右键</b>拖动可以擦掉</li>
+      <li>点「数据集」切换 双月 / 同心圆 / 异或 / 螺旋 / 双团，网络会从头开始学</li>
+      <li>「隐藏层神经元」越多，分界线能弯得越复杂；「学习率」是每一步的步长，调大反应更快但容易来回抖，调小则更稳更慢</li>
+      <li><span class="kbd">空格</span> 暂停 / 继续训练　<span class="kbd">R</span> 重置网络　<span class="kbd">1</span> 红点 <span class="kbd">2</span> 蓝点 <span class="kbd">E</span> 橡皮　<span class="kbd">Esc</span> 关弹窗</li>
+    </ul>
+    <h3>可以试试</h3>
+    <div class="tipbox">先看「双月」怎么被一条弯弯的线切开 → 「同心圆」需要把线卷成一圈 → 「异或」只给它 1 个神经元最多七成多，3 个能到九成半，4 个以上才稳拿满分 → 「螺旋」试试 12 个以上神经元。「双团」两团点边缘有重叠，谁也没法全对——看看它最多能拿多少分。也可以清空画布，自己画几堆点，看它能不能猜出你的规律。</div>
+  </div>
+</div>
+
+<script>
+'use strict';
+(function(){
+  // =====================================================================
+  //  常量 & 颜色
+  // =====================================================================
+  const SAVE_KEY = 'neural-ranch-v1';
+  const INK = '#2a251f', RED = '#e9573f', BLUE = '#2f6fe0';
+  const FP = [251, 246, 234];   // 场地纸色
+  const BT = [158, 195, 246];   // 蓝晕
+  const RT = [245, 162, 140];   // 红晕
+  const MAP = 64;               // 分界线采样分辨率
+  const STEPS_PER_FRAME = 2;
+
+  // =====================================================================
+  //  数据集
+  // =====================================================================
+  function gauss(){
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v);
+  }
+  const c01 = v => Math.max(0.03, Math.min(0.97, v));
+
+  const DATASETS = {
+    moons(){
+      const pts = [], n = 72;
+      for (let i = 0; i < n; i++){
+        const t = Math.PI * Math.random();
+        pts.push({ x: c01(0.34 + 0.30 * Math.cos(t) + 0.035 * gauss()), y: c01(0.60 - 0.30 * Math.sin(t) + 0.035 * gauss()), c: 1 });
+      }
+      for (let i = 0; i < n; i++){
+        const t = Math.PI * Math.random();
+        pts.push({ x: c01(0.66 - 0.30 * Math.cos(t) + 0.035 * gauss()), y: c01(0.40 + 0.30 * Math.sin(t) + 0.035 * gauss()), c: 0 });
+      }
+      return pts;
+    },
+    circles(){
+      const pts = [];
+      for (let i = 0; i < 46; i++){
+        const t = Math.random() * 6.283185307, r = 0.19 * Math.sqrt(Math.random());
+        pts.push({ x: c01(0.5 + r * Math.cos(t) + 0.012 * gauss()), y: c01(0.5 + r * Math.sin(t) + 0.012 * gauss()), c: 1 });
+      }
+      for (let i = 0; i < 86; i++){
+        const t = Math.random() * 6.283185307, r = 0.31 + 0.115 * Math.sqrt(Math.random());
+        pts.push({ x: c01(0.5 + r * Math.cos(t) + 0.012 * gauss()), y: c01(0.5 + r * Math.sin(t) + 0.012 * gauss()), c: 0 });
+      }
+      return pts;
+    },
+    xor(){
+      const pts = [], n = 140;
+      for (let i = 0; i < n; i++){
+        const x = 0.06 + 0.88 * Math.random(), y = 0.06 + 0.88 * Math.random();
+        pts.push({ x, y, c: (x > 0.5) !== (y > 0.5) ? 1 : 0 });
+      }
+      return pts;
+    },
+    spiral(){
+      const pts = [], n = 76;
+      for (let i = 0; i < n; i++){
+        const t = Math.random(), r = 0.045 + 0.40 * t, a = 2.6 * Math.PI * t;
+        pts.push({ x: c01(0.5 + r * Math.cos(a) + 0.018 * gauss()), y: c01(0.5 + r * Math.sin(a) + 0.018 * gauss()), c: 1 });
+        pts.push({ x: c01(0.5 - r * Math.cos(a) + 0.018 * gauss()), y: c01(0.5 - r * Math.sin(a) + 0.018 * gauss()), c: 0 });
+      }
+      return pts;
+    },
+    blobs(){
+      const pts = [], n = 64;
+      for (let i = 0; i < n; i++){
+        pts.push({ x: c01(0.34 + 0.115 * gauss()), y: c01(0.50 + 0.13 * gauss()), c: 1 });
+        pts.push({ x: c01(0.68 + 0.115 * gauss()), y: c01(0.50 + 0.13 * gauss()), c: 0 });
+      }
+      return pts;
+    }
+  };
+  const SET_NAMES = { moons: '双月', circles: '同心圆', xor: '异或', spiral: '螺旋', blobs: '双团' };
+
+  // =====================================================================
+  //  状态
+  // =====================================================================
+  let save = loadSave();
+  function loadSave(){
+    const def = { set: 'moons', H: 8, lrV: 66, sound: true };
+    try{
+      const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      if (s && typeof s === 'object'){
+        return {
+          set: DATASETS[s.set] ? s.set : 'moons',
+          H: (s.H >= 1 && s.H <= 16) ? (s.H | 0) : 8,
+          lrV: (typeof s.lrV === 'number' && s.lrV >= 0 && s.lrV <= 100) ? Math.round(s.lrV) : 66,
+          sound: s.sound !== false
+        };
+      }
+    }catch(e){}
+    return def;
+  }
+  function persist(){
+    try{ localStorage.setItem(SAVE_KEY, JSON.stringify({ set: datasetKey, H: net.H, lrV: lrV, sound: save.sound })); }catch(e){}
+  }
+
+  let datasetKey = save.set;
+  let lrV = save.lrV;
+  let lr = lrFromV(lrV);
+  let pts = [];
+  let tool = 'red';
+  let training = true;
+  let celebrated = false;
+  let epoch = 0;
+  let lastLoss = 0;
+  let lossEMA = null;
+  let lossHist = [];
+  let netDirty = true;
+
+  function lrFromV(v){ return 0.05 * Math.pow(2, v / 16.5); }   // v=66 → 0.80，滑条每 +16.5 学习率翻倍
+
+  // =====================================================================
+  //  迷你神经网络：2 → H(tanh) → 1(sigmoid)，全批量梯度下降 + 动量
+  // =====================================================================
+  const MOMENTUM = 0.9;
+  let net = null;
+
+  function makeNet(H){
+    const n = {
+      H,
+      W1: new Float64Array(H * 2), b1: new Float64Array(H), W2: new Float64Array(H), b2: 0,
+      gW1: new Float64Array(H * 2), gb1: new Float64Array(H), gW2: new Float64Array(H),
+      vW1: new Float64Array(H * 2), vb1: new Float64Array(H), vW2: new Float64Array(H), vb2: 0,
+      z: new Float64Array(H)
+    };
+    initNet(n);
+    return n;
+  }
+  function initNet(n){
+    const H = n.H, s = Math.sqrt(2 / 3), s2 = Math.sqrt(2 / (H + 1));
+    n.gW1.fill(0); n.gb1.fill(0); n.gW2.fill(0);
+    n.vW1.fill(0); n.vb1.fill(0); n.vW2.fill(0); n.vb2 = 0;
+    for (let j = 0; j < H; j++){
+      n.W1[j * 2] = gauss() * s; n.W1[j * 2 + 1] = gauss() * s;
+      n.b1[j] = gauss() * 0.4;
+      n.W2[j] = gauss() * s2;
+    }
+    n.b2 = 0;
+  }
+  function forward(x, y){          // 前向，结果写进 net.z，返回输出概率
+    const H = net.H, ux = x * 2 - 1, uy = y * 2 - 1;
+    let sum = net.b2;
+    for (let j = 0; j < H; j++){
+      const z = Math.tanh(net.W1[j * 2] * ux + net.W1[j * 2 + 1] * uy + net.b1[j]);
+      net.z[j] = z; sum += net.W2[j] * z;
+    }
+    return 1 / (1 + Math.exp(-sum));
+  }
+  function evalAt(ux, uy){         // 只算输出，供分界线采样用（无分配）
+    const H = net.H; let sum = net.b2;
+    for (let j = 0; j < H; j++) sum += net.W2[j] * Math.tanh(net.W1[j * 2] * ux + net.W1[j * 2 + 1] * uy + net.b1[j]);
+    return 1 / (1 + Math.exp(-sum));
+  }
+
+  function trainStep(){
+    const H = net.H, N = pts.length;
+    if (N === 0) return 0;
+    const gW1 = net.gW1, gb1 = net.gb1, gW2 = net.gW2;
+    gW1.fill(0); gb1.fill(0); gW2.fill(0);
+    let gb2 = 0, loss = 0;
+    for (let i = 0; i < N; i++){
+      const p = pts[i];
+      const o = forward(p.x, p.y);
+      const oc = Math.min(1 - 1e-7, Math.max(1e-7, o));
+      loss += p.c ? -Math.log(oc) : -Math.log(1 - oc);
+      const dO = o - p.c;
+      gb2 += dO;
+      const ux = p.x * 2 - 1, uy = p.y * 2 - 1;
+      for (let j = 0; j < H; j++){
+        const z = net.z[j];
+        gW2[j] += dO * z;
+        const dz = dO * net.W2[j] * (1 - z * z);
+        gW1[j * 2] += dz * ux; gW1[j * 2 + 1] += dz * uy; gb1[j] += dz;
+      }
+    }
+    loss /= N;
+    const inv = 1 / N, mu = MOMENTUM;
+    // 动量 SGD：v = μ·v − lr·g ；w += v
+    const W1 = net.W1, vW1 = net.vW1, b1 = net.b1, vb1 = net.vb1, W2 = net.W2, vW2 = net.vW2;
+    for (let k = 0; k < H * 2; k++){
+      vW1[k] = mu * vW1[k] - lr * gW1[k] * inv;
+      W1[k] += vW1[k];
+    }
+    for (let j = 0; j < H; j++){
+      vb1[j] = mu * vb1[j] - lr * gb1[j] * inv;
+      b1[j] += vb1[j];
+      vW2[j] = mu * vW2[j] - lr * gW2[j] * inv;
+      W2[j] += vW2[j];
+    }
+    net.vb2 = mu * net.vb2 - lr * gb2 * inv;
+    net.b2 += net.vb2;
+    return loss;
+  }
+
+  function accNow(){
+    const N = pts.length;
+    if (!N) return 1;
+    let ok = 0;
+    for (let i = 0; i < N; i++){ const p = pts[i]; const o = forward(p.x, p.y); if ((o > 0.5) === (p.c === 1)) ok++; }
+    return ok / N;
+  }
+  function hasBoth(){
+    let r = 0, b = 0;
+    for (const p of pts){ if (p.c) r++; else b++; }
+    return r > 0 && b > 0;
+  }
+
+  // =====================================================================
+  //  分界线采样（64×64 小图 → 放大成柔和晕染）
+  // =====================================================================
+  let mapCanvas, mapCtx, mapImg, mapData;
+  function buildMap(){
+    const d = mapData; let k = 0;
+    for (let py = 0; py < MAP; py++){
+      const uy = ((py + 0.5) / MAP) * 2 - 1;
+      for (let px = 0; px < MAP; px++){
+        const ux = ((px + 0.5) / MAP) * 2 - 1;
+        const o = evalAt(ux, uy);
+        const t = Math.max(0, Math.min(1, (o - 0.5) * 1.6 + 0.5));
+        let kk = Math.min(1, Math.abs(2 * t - 1) / 0.72);
+        kk = kk * kk * (3 - 2 * kk);
+        let r, g, b;
+        if (t < 0.5){ r = FP[0] + (BT[0] - FP[0]) * kk; g = FP[1] + (BT[1] - FP[1]) * kk; b = FP[2] + (BT[2] - FP[2]) * kk; }
+        else { r = FP[0] + (RT[0] - FP[0]) * kk; g = FP[1] + (RT[1] - FP[1]) * kk; b = FP[2] + (RT[2] - FP[2]) * kk; }
+        d[k++] = r; d[k++] = g; d[k++] = b; d[k++] = 255;
+      }
+    }
+    mapCtx.putImageData(mapImg, 0, 0);
+  }
+
+  // =====================================================================
+  //  画布 & 渲染
+  // =====================================================================
+  let canvas, ctx, board, stage, cssSize = 400, dprNow = 1;
+  let hover = { on: false, x: 0, y: 0 };
+
+  function layout(){
+    const availW = Math.max(160, stage.clientWidth - 24);
+    const availH = Math.max(160, stage.clientHeight - 10);
+    const s = Math.max(160, Math.floor(Math.min(availW, availH)));
+    board.style.width = s + 'px'; board.style.height = s + 'px';
+    const inner = s - 4;                 // 扣掉 .board 的 2px 边框
+    cssSize = inner;
+    dprNow = Math.min(window.devicePixelRatio || 1, 2);
+    const px = Math.round(inner * dprNow);
+    if (canvas.width !== px){ canvas.width = px; canvas.height = px; }
+    render();
+  }
+
+  function render(){
+    const S = cssSize;
+    ctx.setTransform(dprNow, 0, 0, dprNow, 0, 0);
+    ctx.clearRect(0, 0, S, S);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(mapCanvas, 0, 0, S, S);
+    // 十字辅助线
+    ctx.strokeStyle = 'rgba(42,37,31,.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < 4; i++){
+      const p = Math.round(S * i / 4) + 0.5;
+      ctx.moveTo(p, 0); ctx.lineTo(p, S);
+      ctx.moveTo(0, p); ctx.lineTo(S, p);
+    }
+    ctx.stroke();
+    // 点
+    const r = Math.max(4.2, S * 0.0105);
+    for (let i = 0; i < pts.length; i++){
+      const p = pts[i];
+      const cx = p.x * S, cy = p.y * S;
+      ctx.beginPath(); ctx.arc(cx, cy, r + 1.6, 0, 6.283185307); ctx.fillStyle = '#fffaf0'; ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.283185307); ctx.fillStyle = p.c ? RED : BLUE; ctx.fill();
+      ctx.lineWidth = 1.4; ctx.strokeStyle = INK; ctx.stroke();
+    }
+    // 光标预览
+    if (hover.on){
+      const hx = Math.max(0.01, Math.min(0.99, hover.x)) * S, hy = Math.max(0.01, Math.min(0.99, hover.y)) * S;
+      if (tool === 'erase'){
+        ctx.beginPath(); ctx.arc(hx, hy, Math.max(12, S * 0.034), 0, 6.283185307);
+        ctx.setLineDash([5, 4]); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(42,37,31,.65)'; ctx.stroke(); ctx.setLineDash([]);
+      } else {
+        ctx.globalAlpha = 0.42;
+        ctx.beginPath(); ctx.arc(hx, hy, r, 0, 6.283185307); ctx.fillStyle = tool === 'red' ? RED : BLUE; ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(42,37,31,.55)'; ctx.stroke();
+      }
+    }
+  }
+
+  // =====================================================================
+  //  统计条 & 迷你折线
+  // =====================================================================
+  let stEpoch, stLoss, stAcc, spark, spCtx;
+  function updateStats(){
+    stEpoch.textContent = epoch.toLocaleString('en-US');
+    stLoss.textContent = (pts.length && lossEMA != null) ? lossEMA.toFixed(3) : '—';
+    const a = pts.length ? accNow() : 1;
+    stAcc.textContent = pts.length ? Math.round(a * 100) + '%' : '—';
+    if (pts.length && lossEMA != null){
+      lossHist.push(lossEMA);
+      if (lossHist.length > 120) lossHist.shift();
+    }
+    drawSpark();
+    if (!celebrated && hasBoth() && pts.length >= 8 && a >= 0.9995){
+      celebrated = true;
+      toast('🏆', '满分驯服！', '这只神经网络把画布上所有点都分对了');
+      sfx.win();
+    }
+  }
+  function drawSpark(){
+    const W = 264, H = 52;
+    spCtx.clearRect(0, 0, W, H);
+    const n = lossHist.length;
+    if (n < 2) return;
+    let mn = Infinity, mx = -Infinity;
+    for (let i = 0; i < n; i++){ const v = lossHist[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    if (mx - mn < 1e-6){ mx = mn + 0.01; }
+    spCtx.beginPath();
+    for (let i = 0; i < n; i++){
+      const x = 5 + (i / (n - 1)) * (W - 10);
+      const y = H - 6 - ((lossHist[i] - mn) / (mx - mn)) * (H - 12);
+      if (i === 0) spCtx.moveTo(x, y); else spCtx.lineTo(x, y);
+    }
+    spCtx.lineWidth = 2.6; spCtx.strokeStyle = INK; spCtx.lineJoin = 'round'; spCtx.lineCap = 'round';
+    spCtx.stroke();
+  }
+
+  // =====================================================================
+  //  数据操作
+  // =====================================================================
+  function dataTouched(){ celebrated = false; }
+
+  function resetNet(){
+    net = makeNet(net.H);
+    epoch = 0; lastLoss = 0; lossEMA = null; lossHist = [];
+    netDirty = true;
+    celebrated = false;
+    updateStats();
+  }
+  function clearPoints(){
+    pts = [];
+    resetNet();
+  }
+  function setPreset(name){
+    if (!DATASETS[name]) return;
+    datasetKey = name;
+    pts = DATASETS[name]();
+    resetNet();
+    setTraining(true);
+    syncSetButtons();
+    persist();
+    render();
+  }
+  function resample(){
+    pts = DATASETS[datasetKey]();
+    resetNet();
+    setTraining(true);
+    render();
+  }
+  function setTraining(v){
+    training = !!v;
+    const b = document.getElementById('btnTrain');
+    b.textContent = training ? '⏸ 暂停训练' : '▶ 继续训练';
+    b.classList.toggle('on', !training);
+  }
+  function setTool(t){
+    tool = t;
+    document.querySelectorAll('[data-tool]').forEach(el => el.classList.toggle('on', el.dataset.tool === t));
+  }
+  function setH(h, persistIt){
+    h = Math.max(1, Math.min(16, h | 0));
+    if (net && net.H === h) return;
+    const old = net ? net.H : 8;
+    net = makeNet(h);
+    epoch = 0; lastLoss = 0; lossEMA = null; lossHist = [];
+    netDirty = true; celebrated = false;
+    document.getElementById('rH').value = h;
+    document.getElementById('vH').textContent = h;
+    if (persistIt !== false) persist();
+    updateStats();
+    void old;
+  }
+  function setLrV(v, persistIt){
+    lrV = Math.max(0, Math.min(100, v));
+    lr = lrFromV(lrV);
+    document.getElementById('rLr').value = lrV;
+    document.getElementById('vLr').textContent = lr.toFixed(2);
+    if (persistIt !== false) persist();
+  }
+  function syncSetButtons(){
+    document.querySelectorAll('[data-set]').forEach(el => el.classList.toggle('on', el.dataset.set === datasetKey));
+  }
+
+  function addPointAt(x, y, c){
+    for (let i = 0; i < pts.length; i++){
+      const dx = pts[i].x - x, dy = pts[i].y - y;
+      if (dx * dx + dy * dy < 0.00012) return false;
+    }
+    pts.push({ x: Math.max(0.02, Math.min(0.98, x)), y: Math.max(0.02, Math.min(0.98, y)), c });
+    dataTouched();
+    sfx.pop(c);
+    return true;
+  }
+  function eraseAt(x, y){
+    const R2 = 0.035 * 0.035;
+    let removed = false;
+    for (let i = pts.length - 1; i >= 0; i--){
+      const dx = pts[i].x - x, dy = pts[i].y - y;
+      if (dx * dx + dy * dy < R2){ pts.splice(i, 1); removed = true; }
+    }
+    if (removed) dataTouched();
+    return removed;
+  }
+
+  // =====================================================================
+  //  指针交互
+  // =====================================================================
+  let painting = false, paintErase = false;
+
+  function evPos(e){
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+  }
+  function actAt(p){
+    if (paintErase) eraseAt(p.x, p.y);
+    else addPointAt(p.x, p.y, tool === 'red' ? 1 : 0);
+  }
+  function onDown(e){
+    if (e.button === 1) return;
+    e.preventDefault();
+    ensureAudio();
+    painting = true;
+    paintErase = (e.button === 2) || tool === 'erase';
+    try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+    const p = evPos(e);
+    hover.on = true; hover.x = p.x; hover.y = p.y;
+    actAt(p);
+  }
+  function onMove(e){
+    const p = evPos(e);
+    hover.on = true; hover.x = p.x; hover.y = p.y;
+    if (!painting) return;
+    e.preventDefault();
+    actAt(p);
+  }
+  function onUp(e){
+    if (!painting) return;
+    painting = false;
+    if (e && e.pointerType === 'touch') hover.on = false;
+  }
+
+  // =====================================================================
+  //  音效
+  // =====================================================================
+  let actx = null;
+  function ensureAudio(){
+    if (!save.sound) return null;
+    if (!actx){
+      try{ actx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ actx = null; }
+    }
+    if (actx && actx.state === 'suspended'){ try{ actx.resume(); }catch(e){} }
+    return actx;
+  }
+  function tone(freq, dur, type, gain, delay, slideTo){
+    const a = ensureAudio(); if (!a) return;
+    try{
+      const t0 = a.currentTime + (delay || 0);
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, t0);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(gain || 0.04, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(a.destination);
+      o.start(t0); o.stop(t0 + dur + 0.03);
+    }catch(e){}
+  }
+  const sfx = {
+    tick(){ tone(520, 0.045, 'triangle', 0.03); },
+    pop(c){ if (c) tone(560, 0.07, 'triangle', 0.05, 0, 760); else tone(460, 0.07, 'triangle', 0.05, 0, 620); },
+    swoosh(){ tone(360, 0.14, 'sine', 0.04, 0, 720); },
+    win(){
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+      for (let i = 0; i < notes.length; i++) tone(notes[i], 0.17, 'triangle', 0.055, i * 0.085);
+    }
+  };
+
+  // =====================================================================
+  //  UI 工具
+  // =====================================================================
+  let toastsEl;
+  function toast(icon, title, sub){
+    while (toastsEl.children.length >= 3) toastsEl.firstElementChild.remove();
+    const el = document.createElement('div'); el.className = 'toast';
+    const ic = document.createElement('span'); ic.className = 't-ico'; ic.textContent = icon;
+    const bd = document.createElement('div'); bd.className = 't-body';
+    const b = document.createElement('b'); b.textContent = title;
+    bd.appendChild(b);
+    if (sub){ const s = document.createElement('small'); s.textContent = sub; bd.appendChild(s); }
+    el.appendChild(ic); el.appendChild(bd);
+    toastsEl.appendChild(el);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 380); }, 2700);
+  }
+  function openModal(id){ const m = document.getElementById(id); m.classList.add('show'); m.setAttribute('aria-hidden', 'false'); }
+  function closeModal(m){ m.classList.remove('show'); m.setAttribute('aria-hidden', 'true'); }
+
+  // =====================================================================
+  //  绑定事件
+  // =====================================================================
+  function bind(){
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    canvas.addEventListener('pointerleave', () => { if (!painting) hover.on = false; });
+    canvas.addEventListener('pointerenter', () => { hover.on = true; });
+
+    document.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', () => {
+      ensureAudio(); sfx.swoosh();
+      setPreset(b.dataset.set);
+      toast('🎲', '新数据集 · ' + SET_NAMES[b.dataset.set], '网络已清空记忆，从头开始学');
+    }));
+    document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => { ensureAudio(); sfx.tick(); setTool(b.dataset.tool); }));
+
+    document.getElementById('btnTrain').addEventListener('click', () => { ensureAudio(); sfx.tick(); setTraining(!training); });
+    document.getElementById('btnReset').addEventListener('click', () => { ensureAudio(); sfx.swoosh(); resetNet(); toast('🔁', '网络重置', '权重重新随机，从头再学一遍'); });
+    document.getElementById('btnSample').addEventListener('click', () => { ensureAudio(); sfx.swoosh(); resample(); toast('🎲', '已重新采样', '同一分布，新的一批点'); });
+    document.getElementById('btnClear').addEventListener('click', () => {
+      ensureAudio(); sfx.swoosh(); clearPoints(); syncSetButtons();
+      toast('🧹', '画布已清空', '用红点 / 蓝点画你自己的数据集');
+    });
+    document.getElementById('btnHelp').addEventListener('click', () => { ensureAudio(); sfx.tick(); openModal('helpModal'); });
+    document.getElementById('btnSound').addEventListener('click', () => {
+      save.sound = !save.sound;
+      document.getElementById('btnSound').textContent = save.sound ? '🔊' : '🔇';
+      persist();
+      if (save.sound){ ensureAudio(); sfx.tick(); }
+    });
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal(document.getElementById(b.dataset.close))));
+    document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) closeModal(m); }));
+
+    document.getElementById('rH').addEventListener('input', e => { setH(+e.target.value); });
+    document.getElementById('rLr').addEventListener('input', e => { setLrV(+e.target.value); });
+
+    window.addEventListener('keydown', e => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.code === 'Space'){
+        e.preventDefault();
+        if (!document.querySelector('.modal.show')){ ensureAudio(); setTraining(!training); }
+        return;
+      }
+      if (e.key === 'Escape'){ document.querySelectorAll('.modal.show').forEach(closeModal); return; }
+      const k = e.key.toLowerCase();
+      if (k === 'r'){ resetNet(); return; }
+      if (k === '1'){ setTool('red'); return; }
+      if (k === '2'){ setTool('blue'); return; }
+      if (k === 'e'){ setTool('erase'); return; }
+    });
+
+    window.addEventListener('resize', layout);
+    window.addEventListener('orientationchange', () => setTimeout(layout, 120));
+    window.addEventListener('pagehide', persist);
+    if (typeof ResizeObserver !== 'undefined'){
+      const ro = new ResizeObserver(() => layout());
+      ro.observe(document.querySelector('.dock'));
+      ro.observe(document.querySelector('.top'));
+      ro.observe(stage);
+    }
+  }
+
+  // =====================================================================
+  //  主循环
+  // =====================================================================
+  let statTick = 0;
+  function loop(){
+    if (training && pts.length){
+      for (let k = 0; k < STEPS_PER_FRAME; k++){
+        const l = trainStep();
+        epoch++; lastLoss = l;
+        lossEMA = lossEMA == null ? l : lossEMA * 0.93 + l * 0.07;
+      }
+      netDirty = true;
+    }
+    if (netDirty){ buildMap(); netDirty = false; }
+    render();
+    statTick++;
+    if (statTick % 5 === 0) updateStats();
+    requestAnimationFrame(loop);
+  }
+
+  // =====================================================================
+  //  初始化
+  // =====================================================================
+  function init(){
+    canvas = document.getElementById('field');
+    ctx = canvas.getContext('2d');
+    board = document.getElementById('board');
+    stage = document.getElementById('stage');
+    toastsEl = document.getElementById('toasts');
+    stEpoch = document.getElementById('stEpoch');
+    stLoss = document.getElementById('stLoss');
+    stAcc = document.getElementById('stAcc');
+    spark = document.getElementById('spark');
+    spCtx = spark.getContext('2d');
+
+    mapCanvas = document.createElement('canvas'); mapCanvas.width = MAP; mapCanvas.height = MAP;
+    mapCtx = mapCanvas.getContext('2d');
+    mapImg = mapCtx.createImageData(MAP, MAP);
+    mapData = mapImg.data;
+
+    net = makeNet(save.H);
+    setLrV(lrV, false);
+    document.getElementById('rH').value = save.H;
+    document.getElementById('vH').textContent = save.H;
+    document.getElementById('btnSound').textContent = save.sound ? '🔊' : '🔇';
+
+    pts = DATASETS[datasetKey]();
+    setTool('red');
+    syncSetButtons();
+    setTraining(true);
+    bind();
+    buildMap();
+    layout();
+    updateStats();
+    requestAnimationFrame(loop);
+  }
+
+  // 调试 / 测试接口
+  window.__ranch = {
+    get points(){ return pts; },
+    get epoch(){ return epoch; },
+    get training(){ return training; },
+    get H(){ return net.H; },
+    get lr(){ return lr; },
+    get dataset(){ return datasetKey; },
+    get tool(){ return tool; },
+    get loss(){ return lossEMA == null ? 0 : lossEMA; },
+    get acc(){ return accNow(); },
+    get net(){ return net; },
+    counts(){ let r = 0, b = 0; for (const p of pts){ if (p.c) r++; else b++; } return { red: r, blue: b }; },
+    setTool, setPreset, resample, resetNet, clearPoints, setTraining,
+    setH(h){ setH(h); }, setLrV(v){ setLrV(v); },
+    addPoint(x, y, c){ pts.push({ x, y, c }); dataTouched(); return pts.length; },
+    trainSteps(n){
+      for (let k = 0; k < (n || 1); k++){
+        const l = trainStep(); epoch++; lastLoss = l;
+        lossEMA = lossEMA == null ? l : lossEMA * 0.93 + l * 0.07;
+      }
+      netDirty = true;
+      return { epoch, loss: lastLoss, acc: accNow() };
+    },
+    buildMap, render, layout
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>
